@@ -579,18 +579,24 @@
       const brPos = (name, year) => brPositions(year).get(name) || null;
       const fmtPos = p => p ? `${p.tie ? "=" : ""}${p.pos}º` : "–";
 
-      // Posição entre as brasileiras em cada indicador, pelo score (empates = mesma posição)
+      // Posição entre as brasileiras em cada indicador, como nos fact files do QS:
+      // ordena pelo rank publicado do indicador (quem está na faixa aberta, ex. 1251+, empata).
+      // Se o ano não tiver ranks por indicador, ordena pelo score.
       const indPosCache = new Map();
       function indicatorPositions(year, key) {
         const ck = `${year}|${key}`;
         if (!indPosCache.has(ck)) {
-          const list = rows.filter(r => r.year === year && isValid(r.val[key]));
+          const scored = rows.filter(r => r.year === year && isValid(r.val[key]));
+          const ranked = scored.map(r => ({ r, b: parseBand(r.rankOf[key]) })).filter(d => d.b);
+          const useRank = scored.length > 0 && ranked.length === scored.length;
+          const list = useRank
+            ? ranked.map(d => ({ name: d.r.name, k: d.b.lo }))
+            : scored.map(r => ({ name: r.name, k: -r.val[key] }));
           const m = new Map();
-          list.forEach(r => {
-            const v = r.val[key];
-            const better = list.filter(o => o.val[key] > v).length;
-            const same = list.filter(o => o.val[key] === v).length;
-            m.set(r.name, { pos: better + 1, tie: same > 1, total: list.length });
+          list.forEach(d => {
+            const better = list.filter(o => o.k < d.k).length;
+            const same = list.filter(o => o.k === d.k).length;
+            m.set(d.name, { pos: better + 1, tie: same > 1, total: list.length });
           });
           indPosCache.set(ck, m);
         }
